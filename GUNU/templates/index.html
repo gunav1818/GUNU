@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+
+{% block title %}TaskFlow Pro{% endblock %}
+
+{% block content %}
+  {% set current_query = request.full_path if request.query_string else request.path %}
+  <main class="page-shell">
+    <section class="hero-panel">
+      <div class="hero-copy">
+        <p class="eyebrow">Professional Task Manager</p>
+        <h1>Plan, prioritize, and finish work with clarity.</h1>
+        <p class="subcopy">
+          A polished Flask and MongoDB workspace for tracking priorities, deadlines, categories, and completion progress.
+        </p>
+      </div>
+
+      <div class="hero-metrics">
+        <div class="metric-card accent">
+          <span>Completion Rate</span>
+          <strong>{{ stats.completion_rate }}%</strong>
+          <small>Based on all tasks in MongoDB</small>
+        </div>
+        <div class="metric-card">
+          <span>Active Tasks</span>
+          <strong>{{ stats.active }}</strong>
+          <small>Tasks still in progress</small>
+        </div>
+      </div>
+    </section>
+
+    <section class="stats-grid">
+      <article class="stat-card">
+        <span>Total Tasks</span>
+        <strong>{{ stats.total }}</strong>
+      </article>
+      <article class="stat-card">
+        <span>Completed</span>
+        <strong>{{ stats.completed }}</strong>
+      </article>
+      <article class="stat-card">
+        <span>Overdue</span>
+        <strong>{{ stats.overdue }}</strong>
+      </article>
+      <article class="stat-card">
+        <span>High Priority</span>
+        <strong>{{ stats.high_priority }}</strong>
+      </article>
+    </section>
+
+    <section class="workspace-grid">
+      <section class="card form-card">
+        <div class="section-heading">
+          <div>
+            <p class="section-label">New Task</p>
+            <h2>Create a focused plan</h2>
+          </div>
+        </div>
+
+        <form action="{{ url_for('add_todo') }}" method="post" class="todo-form advanced">
+          <input type="hidden" name="next" value="{{ current_query }}" />
+          <label>
+            <span>Task title</span>
+            <input type="text" name="title" placeholder="Prepare quarterly review deck" autocomplete="off" required />
+          </label>
+
+          <label>
+            <span>Description</span>
+            <textarea name="description" rows="4" placeholder="Add notes, context, or next actions"></textarea>
+          </label>
+
+          <div class="form-row">
+            <label>
+              <span>Priority</span>
+              <select name="priority">
+                <option value="high">High</option>
+                <option value="medium" selected>Medium</option>
+                <option value="low">Low</option>
+              </select>
+            </label>
+
+            <label>
+              <span>Category</span>
+              <select name="category">
+                {% for category in categories %}
+                  <option value="{{ category }}">{{ category }}</option>
+                {% endfor %}
+              </select>
+            </label>
+
+            <label>
+              <span>Due date</span>
+              <input type="date" name="due_date" />
+            </label>
+          </div>
+
+          <button type="submit" class="primary-btn">Add Task</button>
+        </form>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-stack">
+              {% for category, message in messages %}
+                <div class="flash {{ category }}">{{ message }}</div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        {% if db_error %}
+          <div class="flash error">{{ db_error }}</div>
+        {% endif %}
+      </section>
+
+      <section class="card list-card">
+        <div class="list-toolbar">
+          <div>
+            <p class="section-label">Task Board</p>
+            <h2>Organize your workload</h2>
+          </div>
+          <form action="{{ url_for('clear_completed') }}" method="post">
+            <input type="hidden" name="next" value="{{ current_query }}" />
+            <button type="submit" class="soft-btn">Clear Completed</button>
+          </form>
+        </div>
+
+        <form method="get" action="{{ url_for('index') }}" class="filter-form">
+          <input type="search" name="q" value="{{ search_term }}" placeholder="Search tasks, notes, or categories" />
+          <select name="status">
+            <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Statuses</option>
+            <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+            <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Completed</option>
+            <option value="overdue" {% if status_filter == 'overdue' %}selected{% endif %}>Overdue</option>
+          </select>
+          <select name="priority">
+            <option value="all" {% if priority_filter == 'all' %}selected{% endif %}>All Priorities</option>
+            <option value="high" {% if priority_filter == 'high' %}selected{% endif %}>High</option>
+            <option value="medium" {% if priority_filter == 'medium' %}selected{% endif %}>Medium</option>
+            <option value="low" {% if priority_filter == 'low' %}selected{% endif %}>Low</option>
+          </select>
+          <select name="category">
+            <option value="all" {% if category_filter == 'all' %}selected{% endif %}>All Categories</option>
+            {% for category in categories %}
+              <option value="{{ category }}" {% if category_filter == category %}selected{% endif %}>{{ category }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="primary-btn">Apply</button>
+        </form>
+
+        {% if todos %}
+          <ul class="todo-list">
+            {% for todo in todos %}
+              <li class="todo-item {% if todo.completed %}done{% endif %} {% if todo.is_overdue %}overdue{% endif %}">
+                <div class="todo-main">
+                  <div class="todo-copy">
+                    <div class="todo-topline">
+                      <span class="priority-badge {{ todo.priority }}">{{ todo.priority|title }}</span>
+                      <span class="category-badge">{{ todo.category }}</span>
+                      {% if todo.is_overdue %}
+                        <span class="state-badge overdue-badge">Overdue</span>
+                      {% elif todo.completed %}
+                        <span class="state-badge complete-badge">Completed</span>
+                      {% endif %}
+                    </div>
+                    <h3>{{ todo.title }}</h3>
+                    {% if todo.description %}
+                      <p>{{ todo.description }}</p>
+                    {% endif %}
+                    <div class="meta-row">
+                      <span>Created {{ todo.created_at_display }}</span>
+                      <span>Due {{ todo.due_date_display }}</span>
+                    </div>
+                  </div>
+
+                  <div class="actions">
+                    <form action="{{ url_for('toggle_todo', todo_id=todo._id) }}" method="post">
+                      <input type="hidden" name="next" value="{{ current_query }}" />
+                      <button type="submit" class="soft-btn">
+                        {% if todo.completed %}Mark Active{% else %}Mark Done{% endif %}
+                      </button>
+                    </form>
+                    <form action="{{ url_for('delete_todo', todo_id=todo._id) }}" method="post">
+                      <input type="hidden" name="next" value="{{ current_query }}" />
+                      <button type="submit" class="danger-btn">Delete</button>
+                    </form>
+                  </div>
+                </div>
+
+                <details class="edit-panel">
+                  <summary>Edit task</summary>
+                  <form action="{{ url_for('update_todo', todo_id=todo._id) }}" method="post" class="edit-form">
+                    <input type="hidden" name="next" value="{{ current_query }}" />
+                    <label>
+                      <span>Title</span>
+                      <input type="text" name="title" value="{{ todo.title }}" required />
+                    </label>
+                    <label>
+                      <span>Description</span>
+                      <textarea name="description" rows="3">{{ todo.description }}</textarea>
+                    </label>
+                    <div class="form-row">
+                      <label>
+                        <span>Priority</span>
+                        <select name="priority">
+                          <option value="high" {% if todo.priority == 'high' %}selected{% endif %}>High</option>
+                          <option value="medium" {% if todo.priority == 'medium' %}selected{% endif %}>Medium</option>
+                          <option value="low" {% if todo.priority == 'low' %}selected{% endif %}>Low</option>
+                        </select>
+                      </label>
+                      <label>
+                        <span>Category</span>
+                        <select name="category">
+                          {% for category in categories %}
+                            <option value="{{ category }}" {% if todo.category == category %}selected{% endif %}>{{ category }}</option>
+                          {% endfor %}
+                        </select>
+                      </label>
+                      <label>
+                        <span>Due date</span>
+                        <input type="date" name="due_date" value="{{ todo.due_date_value }}" />
+                      </label>
+                    </div>
+                    <button type="submit" class="primary-btn">Save Changes</button>
+                  </form>
+                </details>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="empty-state">
+            <h3>No matching tasks found</h3>
+            <p>Try changing the filters or create a new task to get your workflow moving.</p>
+          </div>
+        {% endif %}
+      </section>
+    </section>
+  </main>
+{% endblock %}
